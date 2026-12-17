@@ -475,6 +475,14 @@ const handlers = {
     fs.writeFileSync(core.inside(root, rel), Buffer.from(match[1], 'base64'));
     noteWrite(core.inside(root, rel));
   },
+  'image:save': async (_e, rel, name) => {
+    const from = core.inside(root, rel);
+    const ext = path.extname(from);
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: `${core.safeName(name || path.parse(from).name)}${ext}`, filters: [{ name: 'Image', extensions: [ext.slice(1)] }] });
+    if (canceled) return null;
+    fs.copyFileSync(from, filePath);
+    return filePath;
+  },
   'image:read': (_e, rel) => `data:image/png;base64,${fs.readFileSync(core.inside(root, rel)).toString('base64')}`,
   'lib:pick': async (_e, folders) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -645,8 +653,8 @@ app.whenReady().then(() => {
   setupSearchSession();
   Menu.setApplicationMenu(null);
   // Microphone only (for Recording); never camera or anything else.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => cb(permission === 'fullscreen' || permission === 'speaker-selection' || (permission === 'media' && (details.mediaTypes || []).every((t) => t === 'audio'))));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['local-fonts', 'fullscreen', 'media', 'speaker-selection'].includes(permission));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => cb(permission === 'fullscreen' || permission === 'speaker-selection' || permission === 'clipboard-sanitized-write' || (permission === 'media' && (details.mediaTypes || []).every((t) => t === 'audio'))));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['local-fonts', 'fullscreen', 'media', 'speaker-selection', 'clipboard-sanitized-write'].includes(permission));
   restartBackups();
 
   win = new BrowserWindow({

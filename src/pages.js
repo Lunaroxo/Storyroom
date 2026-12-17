@@ -78,7 +78,7 @@ function pagesView(root, { kinds, heading, defaultKind }) {
   function exportPage(p) {
     commitEditors();
     const sheet = h('div', {},
-      p.image && h('img', { class: 'portrait', src: url(p.image) }),
+      p.image && h('img', { class: 'portrait', src: url(p.image), oncontextmenu: (e) => imageMenu(e, p.image, p.name) }),
       h('p', { class: 'sheet-title' }, p.name),
       h('dl', {}, p.fields.filter((f) => f.v).map((f) => [h('dt', {}, f.k), h('dd', {}, f.v)])));
     sheet.insertAdjacentHTML('beforeend', p.html);
@@ -108,7 +108,7 @@ function pagesView(root, { kinds, heading, defaultKind }) {
     const seen = appearsIn(p.name);
     pane.replaceChildren(h('div', { class: 'scroll' }, h('div', { class: 'page' },
       h('div', { class: 'page-top' },
-        h('button', { class: 'portrait', type: 'button', onclick: setImage, title: 'Choose image' }, p.image ? h('img', { src: url(p.image), alt: p.name }) : 'Add image'),
+        h('button', { class: 'portrait', type: 'button', onclick: setImage, oncontextmenu: (e) => p.image && imageMenu(e, p.image, p.name, setImage), title: 'Choose image (right-click to copy or save)' }, p.image ? h('img', { src: url(p.image), alt: p.name }) : 'Add image'),
         h('div', { class: 'grow' },
           h('div', { class: 'row between' },
             bind(p, 'name', { class: 'title-input', 'aria-label': 'Name', oninput: drawList }),
@@ -140,3 +140,27 @@ function pagesView(root, { kinds, heading, defaultKind }) {
 
 VIEW.characters = (root) => pagesView(root, { kinds: ['character'], heading: 'Characters', defaultKind: 'character' });
 VIEW.world = (root) => pagesView(root, { kinds: WORLD_KINDS.map(([k]) => k), heading: 'World', defaultKind: 'location' });
+
+// Right-click menu for a character image: copy it, save a copy anywhere, or swap it.
+function imageMenu(e, rel, name, change) {
+  e.preventDefault();
+  e.stopPropagation();
+  closeProofMenu();
+  const run = (fn) => async () => { closeProofMenu(); try { await fn(); } catch (err) { toast(String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); } };
+  const copy = async () => {
+    const img = new Image();
+    img.src = url(rel);
+    await img.decode();
+    // The clipboard only takes PNG, so redraw JPG/WebP/GIF images as PNG first.
+    const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+    c.getContext('2d').drawImage(img, 0, 0);
+    const png = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    toast('Image copied');
+  };
+  const save = async () => { const where = await api['image:save'](rel, name); if (where) toast('Image saved'); };
+  document.body.append(h('div', { class: 'proof-menu', role: 'menu', style: `left:${Math.min(e.clientX, innerWidth - 200)}px;top:${Math.min(e.clientY, innerHeight - 140)}px` },
+    h('button', { type: 'button', role: 'menuitem', onclick: run(copy) }, 'Copy image'),
+    h('button', { type: 'button', role: 'menuitem', onclick: run(save) }, 'Download image…'),
+    change && h('button', { type: 'button', role: 'menuitem', onclick: run(change) }, 'Change image…')));
+}
